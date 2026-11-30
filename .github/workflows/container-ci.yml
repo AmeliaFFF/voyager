@@ -126,7 +126,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
-            VITE_API_BASE_URL=http://localhost:3000
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || 'http://localhost:3000' }}
           tags: |
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-frontend:v${{ env.APP_VERSION }}-prod-${{ steps.image_meta.outputs.short_sha }}
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-frontend:v${{ env.APP_VERSION }}-prod
