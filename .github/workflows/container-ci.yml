@@ -249,7 +249,7 @@ jobs:
           image: australia-southeast1-docker.pkg.dev/voyager-assessment/voyager-images/voyager-backend@${{ needs.publish_images.outputs.backend_digest }}
           env_vars: |
             NODE_ENV=production
-            FRONTEND_URL=${{ steps.deploy_frontend.outputs.url }}
+            FRONTEND_URL=${{ vars.FRONTEND_URL }}
           secrets: |
             DATABASE_URL=voyager-database-url:latest
             JWT_SECRET_KEY=voyager-jwt-secret-key:latest
