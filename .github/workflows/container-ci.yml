@@ -258,3 +258,39 @@ jobs:
             --port=3000
             --min-instances=0
             --max-instances=1
+
+  verify_deployment:
+    name: Verify Deployment with Bruno
+    needs: deploy_cloud_run
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Create report directory
+        run: mkdir -p bruno/reports
+
+      - name: Run Bruno API smoke tests
+        uses: usebruno/bruno-cli-action@v1
+        with:
+          working-directory: bruno
+          bru-version: "4.3.0"
+          command: >-
+            run smoke
+            --env local
+            --env-var baseUrl=${{ vars.VITE_API_BASE_URL }}
+            --reporter-junit reports/smoke-results.xml
+            --reporter-html reports/smoke-results.html
+
+      - name: Upload Bruno test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bruno-post-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+          path: bruno/reports/
+          if-no-files-found: error
+          retention-days: 90
