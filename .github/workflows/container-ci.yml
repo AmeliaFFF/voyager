@@ -38,8 +38,30 @@ jobs:
             --tag voyager-frontend:test \
             ./frontend
 
-      - name: Run frontend tests
-        run: docker run --rm voyager-frontend:test
+      - name: Run frontend tests and export report
+        run: |
+          mkdir -p test-reports/frontend
+
+          docker create \
+            --name voyager-frontend-ci-tests \
+            voyager-frontend:test \
+            sh -c 'mkdir -p /tmp/voyager-reports && npm run test:run -- --reporter=default --reporter=junit --outputFile.junit=/tmp/voyager-reports/frontend-results.xml'
+
+          docker start voyager-frontend-ci-tests
+          test_status=$(docker wait voyager-frontend-ci-tests)
+
+          docker logs voyager-frontend-ci-tests
+
+          docker cp \
+            voyager-frontend-ci-tests:/tmp/voyager-reports/frontend-results.xml \
+            test-reports/frontend/frontend-results.xml || true
+
+          docker rm voyager-frontend-ci-tests
+
+          # Ensure a non-empty test report was generated and exported.
+          test -s test-reports/frontend/frontend-results.xml
+
+          exit "$test_status"
 
       # Build and run the backend test image.
       - name: Build backend test image
@@ -49,16 +71,45 @@ jobs:
             --tag voyager-backend:test \
             ./backend
 
-      - name: Run backend tests
+      - name: Run backend tests and export report
         env:
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
         run: |
-          docker run --rm \
+          mkdir -p test-reports/backend
+
+          docker create \
+            --name voyager-backend-ci-tests \
             --network host \
             -e NODE_ENV=test \
             -e JWT_SECRET_KEY \
             -e DATABASE_URL=mongodb://127.0.0.1:27017/voyager_test \
-            voyager-backend:test
+            voyager-backend:test \
+            sh -c 'mkdir -p /tmp/voyager-reports && node ./node_modules/jest/bin/jest.js --runInBand --json --outputFile=/tmp/voyager-reports/backend-results.json'
+
+          docker start voyager-backend-ci-tests
+          test_status=$(docker wait voyager-backend-ci-tests)
+
+          docker logs voyager-backend-ci-tests
+
+          docker cp \
+            voyager-backend-ci-tests:/tmp/voyager-reports/backend-results.json \
+            test-reports/backend/backend-results.json || true
+
+          docker rm voyager-backend-ci-tests
+
+          # Ensure a non-empty test report was generated and exported.
+          test -s test-reports/backend/backend-results.json
+
+          exit "$test_status"
+
+      - name: Upload CI test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: voyager-ci-tests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-reports/
+          if-no-files-found: warn
+          retention-days: 90
 
   publish_images:
     name: Publish Production Images
