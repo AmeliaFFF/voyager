@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
   pull_request:
+  schedule:
+    - cron: "30 9 * * *"
+      timezone: "Australia/Sydney"
 
 permissions:
   contents: read
