@@ -12,6 +12,8 @@ https://voyagertravelplanner.vercel.app
 
 The frontend is deployed with Vercel and connects to the deployed backend API on Render.
 
+A separate container-based deployment is available on [Google Cloud Run](https://voyager-frontend-615864008809.australia-southeast1.run.app).
+
 ## Applications
 
 | Folder      | Purpose                                                                                                                                                                                             | Documentation                                    |
@@ -157,25 +159,13 @@ Frontend and backend test images can be built using the `test` target in each Do
 
 The GitHub Actions workflow automatically builds and runs both test images. Backend integration tests run against a temporary MongoDB service, with the JWT secret supplied securely through GitHub repository secrets.
 
-### CI/CD and Container Registry
+### CI/CD and Container Registries
 
-The workflow in [.github/workflows/container-ci.yml](./.github/workflows/container-ci.yml) automatically tests Voyager's container images.
+The workflow in [`.github/workflows/container-ci.yml`](./.github/workflows/container-ci.yml) automatically tests Voyager's container images and retains test reports and a copy of the workflow file as downloadable artifacts.
 
-After successful tests on `main`, production frontend and backend images are built and published to the GitHub Container Registry (GHCR).
+After successful tests for a push to `main` or a manual run on `main`, production images are built and published to the GitHub Container Registry (GHCR) and Google Artifact Registry. The images are then deployed to Google Cloud Run, followed by automated Bruno API smoke tests.
 
-Published images use multiple tags:
-
-```txt
-ghcr.io/ameliafff/voyager-frontend:latest
-ghcr.io/ameliafff/voyager-frontend:v1.0.0-prod
-ghcr.io/ameliafff/voyager-frontend:v1.0.0-prod-<short-sha>
-
-ghcr.io/ameliafff/voyager-backend:latest
-ghcr.io/ameliafff/voyager-backend:v1.0.0-prod
-ghcr.io/ameliafff/voyager-backend:v1.0.0-prod-<short-sha>
-```
-
-The tags identify the application version, production environment, and Git revision, while `latest` provides a convenient reference to the current production image.
+See the [CI/CD Pipeline](./docs/cicd.md) for workflow triggers, testing, image tags, Google Cloud deployment, and revision management.
 
 ## Local Testing
 
@@ -312,3 +302,4 @@ More detailed project documentation is available below:
 - [Backend README](./backend/README.md)
 - [Frontend README](./frontend/README.md)
 - [Containerisation Architecture](./docs/containerisation.md)
+- [CI/CD Pipeline](./docs/cicd.md)

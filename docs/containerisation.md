@@ -2,13 +2,9 @@
 
 Voyager is a MERN travel planning application with a React frontend, Node.js and Express backend, and MongoDB database. The application has been containerised with Docker for development, testing, and production.
 
-Docker Compose manages the local development environment, while GitHub Actions builds and tests the container images and publishes successful production images to the GitHub Container Registry (GHCR). Separate Dockerfile targets are used for development, testing, and production so each environment includes only the tools and dependencies it requires.
+Docker Compose manages the local development environment, while GitHub Actions builds and tests the container images, publishes production images to GHCR and Google Artifact Registry, and deploys them to Google Cloud Run. Separate Dockerfile targets are used for development, testing, and production so each environment includes only the tools and dependencies it requires.
 
-The following diagrams show the three main parts of the containerisation architecture:
-
-- The local development environment.
-- The production container build and validation environment.
-- The CI/CD and container registry workflow.
+The following diagrams show the local development environment and production container build and validation environment. The [CI/CD pipeline documentation](./cicd.md) describes the automated testing, image publishing, and cloud deployment workflow.
 
 ## Development Architecture
 
@@ -52,9 +48,9 @@ The production images use separate Dockerfile targets from the development envir
 
 ### Frontend Production Image
 
-The frontend Dockerfile uses a multi-stage build. Its `build` stage uses `node:24-alpine`, installs the frontend dependencies, and runs `npm run build`. Vite then compiles the React application into static production files in `/app/dist`.
+The frontend Dockerfile uses a multi-stage build. Its `build` stage uses `node:24.22.1-alpine`, installs the frontend dependencies, and runs `npm run build`. Vite then compiles the React application into static production files in `/app/dist`.
 
-The final `production` stage uses `nginx:alpine`. The compiled files from `/app/dist` are copied from the build stage into the Nginx image and served from `/usr/share/nginx/html`.
+The final `production` stage uses `nginx:alpine-slim`. The compiled files from `/app/dist` are copied from the build stage into the Nginx image and served from `/usr/share/nginx/html`.
 
 This means the final frontend production image does not need to contain the Node.js build environment, Vite, the frontend source files, or the development dependencies. The build tools are used only while creating the image, while the final runtime contains Nginx and the compiled application.
 
@@ -64,7 +60,7 @@ The frontend API URL is provided using the `VITE_API_BASE_URL` build argument. V
 
 ### Backend Production Image
 
-The backend production target also uses `node:24-alpine`, but unlike the development target it installs production dependencies only with `npm ci --omit=dev`.
+The backend production target also uses `node:24.22.1-alpine`, but unlike the development target it installs production dependencies only with `npm ci --omit=dev`.
 
 Only the application source required for production is copied into the final image, and the application is started with `npm start`. The backend process also runs as the non-root `node` user rather than using the container's root account.
 
@@ -82,64 +78,15 @@ The production environment was manually tested using registration, login, trip m
 
 ## CI/CD and Container Registry Architecture
 
-![Voyager CI/CD and container registry architecture](./cicd-architecture.jpg)
+The workflow in [`.github/workflows/container-ci.yml`](../.github/workflows/container-ci.yml) builds and tests the Docker images, exports test reports and a copy of the workflow file, and publishes production images to GHCR and Google Artifact Registry after successful tests for the configured events on `main`. The published images are deployed to Google Cloud Run and verified using Bruno smoke tests.
 
-Voyager uses GitHub Actions for automated container testing and production image publishing. The workflow is defined in [.github/workflows/container-ci.yml](../.github/workflows/container-ci.yml) and runs for pushes, pull requests, and manual `workflow_dispatch` events.
-
-The workflow is divided into two jobs: `Test Container Images` and `Publish Production Images`. The publishing job depends on the successful completion of the test job so that production images cannot be published from a failing build.
-
-### Container Testing
-
-The first workflow job builds and runs the frontend and backend Docker `test` targets.
-
-The frontend test image runs the Vitest suite, which currently contains 73 tests. The backend test image runs the Jest and Supertest suite, which currently contains 39 tests.
-
-GitHub Actions also starts a temporary MongoDB 8.0 service for the backend integration tests. The backend test container connects to this service using `mongodb://127.0.0.1:27017/voyager_test`.
-
-Running the tests from Docker images verifies more than the application code alone. It also confirms that the test targets defined in the Dockerfiles contain the dependencies and configuration required to execute the test suites successfully in a container environment.
-
-### Secrets and Authentication
-
-The backend tests require `JWT_SECRET_KEY`. This value is stored as a GitHub repository secret rather than being committed to the repository, written into the workflow file, or included in a Docker image.
-
-When the backend tests run, GitHub Actions exposes the secret only to the relevant step and passes it into the test container at runtime. This allows the application to receive the configuration it needs without permanently storing the value in source control or an image layer.
-
-Production image publishing uses the GitHub-provided `GITHUB_TOKEN` with `packages: write` permission to authenticate to GHCR. Using the automatically generated token avoids maintaining a separate long-lived registry password or personal access token.
-
-`JWT_SECRET_KEY` and `GITHUB_TOKEN` therefore serve different purposes: the JWT secret is application configuration required by the backend tests, while `GITHUB_TOKEN` authenticates the workflow to the container registry.
-
-### Production Image Publishing
-
-The publishing job declares `needs: test_containers`, so it does not begin unless the complete container test job has succeeded.
-
-Publishing is also restricted to pushes to `main` and manually triggered `workflow_dispatch` runs. Pull requests and pushes to feature branches still execute the container tests, but they do not update the published production images. This prevents unmerged feature-branch changes from replacing the current production packages.
-
-After successful tests, Docker Buildx builds the `production` target from both Dockerfiles and pushes the resulting images to GHCR.
-
-The published packages are:
-
-- `ghcr.io/ameliafff/voyager-frontend`
-- `ghcr.io/ameliafff/voyager-backend`
-
-The frontend build also receives the `VITE_API_BASE_URL` build argument required by the Vite production build.
-
-### Image Tags and Metadata
-
-Each production image is published with three tags: `latest`, `v1.0.0-prod`, and `v1.0.0-prod-<short-sha>`.
-
-The `latest` tag provides a simple reference to the most recently published production image. The `v1.0.0-prod` tag identifies the application version and production environment, while the short-SHA tag additionally identifies the exact Git revision used to create the image.
-
-For example, a production image created from commit `833f4e7` is tagged as `v1.0.0-prod-833f4e7`.
-
-Together, the image names and tags identify the container registry, application component, application version, deployment environment, and source revision. This provides both convenient tags for normal use and a revision-specific tag for traceability.
-
-The published images also include OCI metadata for the source repository, application version, and complete Git revision. These labels provide another link between a container artifact and the source used to create it.
+See the [CI/CD pipeline documentation](./cicd.md) for the workflow architecture, triggers, testing, image publishing, authentication, and deployment details.
 
 ## Docker Ignore Files
 
 The frontend and backend each include a dedicated `.dockerignore` file to control which files are included in the Docker build context.
 
-Files and directories that are not required by the build are excluded, including `node_modules/`, `coverage/`, local `.env` files, logs, Git metadata, documentation, and operating-system files such as `.DS_Store` and `Thumbs.db`. The frontend also excludes its generated `dist/` directory.
+Files and directories that are not required by the build are excluded, including `node_modules/`, `coverage/`, local `.env` files, logs, Git metadata, README files, and operating-system files such as `.DS_Store` and `Thumbs.db`. The frontend also excludes its generated `dist/` directory, while the backend excludes its `docs/` directory.
 
 `.env.example` is explicitly retained because it contains example configuration rather than real secret values.
 
@@ -165,7 +112,7 @@ The frontend Docker test image passes all 73 frontend tests, while the backend D
 
 The production frontend and backend images were also built and tested locally, including direct route refreshes through Nginx to verify the React Router fallback.
 
-GitHub Actions then independently rebuilt the container test images and successfully published both production images to GHCR following a merge to `main`. The resulting packages contained the expected `latest`, version/environment, and short Git SHA tags.
+GitHub Actions also independently builds and tests the container images before publishing and deploying the production images. See the [CI/CD deployment verification](./cicd.md#deployment-verification-and-troubleshooting) for the cloud deployment results.
 
 ## Summary
 
@@ -173,6 +120,6 @@ Voyager uses separate Docker targets for development, testing, and production so
 
 Docker Compose provides a repeatable local multi-container development environment, while the production targets remove development-only tooling and dependencies from the final runtime images.
 
-GitHub Actions provides automated container testing and controlled production publishing to GHCR, with secrets supplied at runtime and published images linked back to their application version and Git source revision.
+GitHub Actions provides automated container testing, controlled production publishing, and Cloud Run deployment, with secrets supplied at runtime and published images linked back to their application version and Git source revision.
 
 Together, these components provide a container architecture that keeps the frontend, backend, and database responsibilities separate while improving consistency between environments, reducing unnecessary production content, protecting sensitive configuration, and providing traceability for published images.
