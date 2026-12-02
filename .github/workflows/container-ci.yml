@@ -114,6 +114,22 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+      # Export a copy of the workflow for future reference.
+      - name: Prepare workflow snapshot
+        if: always()
+        run: |
+          mkdir -p workflow-snapshot
+          cp .github/workflows/container-ci.yml workflow-snapshot/
+
+      - name: Upload workflow snapshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: voyager-workflow-${{ github.run_id }}-${{ github.run_attempt }}
+          path: workflow-snapshot/
+          if-no-files-found: error
+          retention-days: 90
+
   publish_images:
     name: Publish Production Images
     needs: test_containers
