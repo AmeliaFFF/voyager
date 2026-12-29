@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
   push:
   pull_request:
-  schedule:
-    - cron: "30 9 * * *"
-      timezone: "Australia/Sydney"
 
 permissions:
   contents: read
@@ -143,16 +140,10 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
 
     env:
       APP_VERSION: "1.0.0"
       REGISTRY: ghcr.io
-      GAR_REGISTRY: australia-southeast1-docker.pkg.dev/voyager-assessment/voyager-images
-
-    outputs:
-      backend_digest: ${{ steps.backend_image.outputs.digest }}
-      frontend_digest: ${{ steps.frontend_image.outputs.digest }}
 
     steps:
       - name: Checkout
@@ -171,23 +162,6 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Authenticate to Google Cloud
-        id: gcp_auth
-        uses: google-github-actions/auth@v3
-        with:
-          project_id: voyager-assessment
-          workload_identity_provider: projects/615864008809/locations/global/workloadIdentityPools/voyager-github-pool/providers/github
-          service_account: voyager-github-deployer@voyager-assessment.iam.gserviceaccount.com
-          token_format: access_token
-          create_credentials_file: false
-
-      - name: Log in to Google Artifact Registry
-        uses: docker/login-action@v4
-        with:
-          registry: australia-southeast1-docker.pkg.dev
-          username: oauth2accesstoken
-          password: ${{ steps.gcp_auth.outputs.access_token }}
-
       # Enable emulation so Buildx can build ARM64 images on the AMD64 GitHub runner.
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -196,7 +170,6 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build and push backend production image
-        id: backend_image
         uses: docker/build-push-action@v7
         with:
           context: ./backend
@@ -207,15 +180,12 @@ jobs:
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-backend:v${{ env.APP_VERSION }}-prod-${{ steps.image_meta.outputs.short_sha }}
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-backend:v${{ env.APP_VERSION }}-prod
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-backend:latest
-            ${{ env.GAR_REGISTRY }}/voyager-backend:sha-${{ github.sha }}
-            ${{ env.GAR_REGISTRY }}/voyager-backend:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.APP_VERSION }}
 
       - name: Build and push frontend production image
-        id: frontend_image
         uses: docker/build-push-action@v7
         with:
           context: ./frontend
@@ -228,139 +198,7 @@ jobs:
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-frontend:v${{ env.APP_VERSION }}-prod-${{ steps.image_meta.outputs.short_sha }}
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-frontend:v${{ env.APP_VERSION }}-prod
             ${{ env.REGISTRY }}/${{ steps.image_meta.outputs.owner_lc }}/voyager-frontend:latest
-            ${{ env.GAR_REGISTRY }}/voyager-frontend:sha-${{ github.sha }}
-            ${{ env.GAR_REGISTRY }}/voyager-frontend:latest
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ env.APP_VERSION }}
-
-  verify_gcp_authentication:
-    name: Verify GCP Authentication
-    needs: test_containers
-    runs-on: ubuntu-latest
-
-    # Only authenticate to GCP from main.
-    if: >
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v3
-        with:
-          project_id: voyager-assessment
-          workload_identity_provider: projects/615864008809/locations/global/workloadIdentityPools/voyager-github-pool/providers/github
-          service_account: voyager-github-deployer@voyager-assessment.iam.gserviceaccount.com
-
-      - name: Set up Google Cloud CLI
-        uses: google-github-actions/setup-gcloud@v3
-
-      - name: Verify Artifact Registry access
-        run: |
-          gcloud artifacts repositories describe voyager-images \
-            --location=australia-southeast1 \
-            --project=voyager-assessment \
-            --format='value(name)'
-
-  deploy_cloud_run:
-    name: Deploy to Cloud Run
-    needs: publish_images
-    runs-on: ubuntu-latest
-
-    # Deploy only from main, after successful tests and image publishing.
-    if: >
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v3
-        with:
-          project_id: voyager-assessment
-          workload_identity_provider: projects/615864008809/locations/global/workloadIdentityPools/voyager-github-pool/providers/github
-          service_account: voyager-github-deployer@voyager-assessment.iam.gserviceaccount.com
-
-      - name: Deploy frontend to Cloud Run
-        id: deploy_frontend
-        uses: google-github-actions/deploy-cloudrun@v3
-        with:
-          project_id: voyager-assessment
-          service: voyager-frontend
-          region: australia-southeast1
-          image: australia-southeast1-docker.pkg.dev/voyager-assessment/voyager-images/voyager-frontend@${{ needs.publish_images.outputs.frontend_digest }}
-          flags: >-
-            --service-account=voyager-frontend-runtime@voyager-assessment.iam.gserviceaccount.com
-            --port=80
-            --min-instances=0
-            --max-instances=1
-
-      - name: Deploy backend to Cloud Run
-        id: deploy_backend
-        uses: google-github-actions/deploy-cloudrun@v3
-        with:
-          project_id: voyager-assessment
-          service: voyager-backend
-          region: australia-southeast1
-          image: australia-southeast1-docker.pkg.dev/voyager-assessment/voyager-images/voyager-backend@${{ needs.publish_images.outputs.backend_digest }}
-          env_vars: |
-            NODE_ENV=production
-            FRONTEND_URL=${{ vars.FRONTEND_URL }}
-          secrets: |
-            DATABASE_URL=voyager-database-url:latest
-            JWT_SECRET_KEY=voyager-jwt-secret-key:latest
-          flags: >-
-            --service-account=voyager-backend-runtime@voyager-assessment.iam.gserviceaccount.com
-            --port=3000
-            --min-instances=0
-            --max-instances=1
-
-  verify_deployment:
-    name: Verify Deployment with Bruno
-    needs: deploy_cloud_run
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Create report directory
-        run: mkdir -p bruno/reports
-
-      - name: Run Bruno API smoke tests
-        uses: usebruno/bruno-cli-action@v1
-        with:
-          working-directory: bruno
-          bru-version: "4.3.0"
-          command: >-
-            run smoke
-            --env local
-            --env-var baseUrl=${{ vars.VITE_API_BASE_URL }}
-            --reporter-junit reports/smoke-results.xml
-            --reporter-html reports/smoke-results.html
-
-      - name: Upload Bruno test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: bruno-post-deploy-${{ github.run_id }}-${{ github.run_attempt }}
-          path: bruno/reports/
-          if-no-files-found: error
-          retention-days: 90
