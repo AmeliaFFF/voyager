@@ -2,9 +2,9 @@
 
 Voyager is a MERN travel planning application with a React frontend, Node.js and Express backend, and MongoDB database. The application has been containerised with Docker for development, testing, and production.
 
-Docker Compose manages the local development environment, while GitHub Actions builds and tests the container images, publishes production images to GHCR and Google Artifact Registry, and deploys them to Google Cloud Run. Separate Dockerfile targets are used for development, testing, and production so each environment includes only the tools and dependencies it requires.
+Docker Compose manages the local development environment, while GitHub Actions builds and tests the container images and publishes production images to the GitHub Container Registry (GHCR). Separate Dockerfile targets are used for development, testing, and production so each environment includes only the tools and dependencies it requires.
 
-The following diagrams show the local development environment and production container build and validation environment. The [CI/CD pipeline documentation](./cicd.md) describes the automated testing, image publishing, and cloud deployment workflow.
+The following diagrams show the local development environment and production container build and validation environment. The [CI and container image publishing documentation](./cicd.md) describes the automated testing and image publishing workflow.
 
 ## Development Architecture
 
@@ -76,11 +76,11 @@ The Nginx frontend container did not require access to this Docker network becau
 
 The production environment was manually tested using registration, login, trip management, itinerary item management, PDF export, and direct React Router route refreshes. This confirmed that the production Docker targets worked correctly and that the Nginx fallback handled client-side routes as expected.
 
-## CI/CD and Container Registry Architecture
+## CI and Container Registry Architecture
 
-The workflow in [`.github/workflows/container-ci.yml`](../.github/workflows/container-ci.yml) builds and tests the Docker images, exports test reports and a copy of the workflow file, and publishes production images to GHCR and Google Artifact Registry after successful tests for the configured events on `main`. The published images are deployed to Google Cloud Run and verified using Bruno smoke tests.
+The workflow in [`.github/workflows/container-ci.yml`](../.github/workflows/container-ci.yml) builds and tests the Docker images, exports test reports and a copy of the workflow file, and publishes production images to GHCR after successful tests for a push to `main` or a manual run on `main`.
 
-See the [CI/CD pipeline documentation](./cicd.md) for the workflow architecture, triggers, testing, image publishing, authentication, and deployment details.
+See the [CI and container image publishing documentation](./cicd.md) for the workflow architecture, triggers, testing, authentication, and image publishing details.
 
 ## Docker Ignore Files
 
@@ -112,7 +112,7 @@ The frontend Docker test image passes all 73 frontend tests, while the backend D
 
 The production frontend and backend images were also built and tested locally, including direct route refreshes through Nginx to verify the React Router fallback.
 
-GitHub Actions also independently builds and tests the container images before publishing and deploying the production images. See the [CI/CD deployment verification](./cicd.md#deployment-verification-and-troubleshooting) for the cloud deployment results.
+GitHub Actions also independently builds and tests the container images before publishing the production images to GHCR. See the [CI and container image publishing documentation](./cicd.md) for further details.
 
 ## Summary
 
@@ -120,6 +120,6 @@ Voyager uses separate Docker targets for development, testing, and production so
 
 Docker Compose provides a repeatable local multi-container development environment, while the production targets remove development-only tooling and dependencies from the final runtime images.
 
-GitHub Actions provides automated container testing, controlled production publishing, and Cloud Run deployment, with secrets supplied at runtime and published images linked back to their application version and Git source revision.
+GitHub Actions provides automated container testing and controlled production publishing to GHCR, with secrets supplied at runtime and published images linked back to their application version and Git source revision.
 
 Together, these components provide a container architecture that keeps the frontend, backend, and database responsibilities separate while improving consistency between environments, reducing unnecessary production content, protecting sensitive configuration, and providing traceability for published images.

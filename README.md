@@ -12,8 +12,6 @@ https://voyagertravelplanner.vercel.app
 
 The frontend is deployed with Vercel and connects to the deployed backend API on Render.
 
-A separate container-based deployment is available on [Google Cloud Run](https://voyager-frontend-615864008809.australia-southeast1.run.app).
-
 ## Applications
 
 | Folder      | Purpose                                                                                                                                                                                             | Documentation                                    |
@@ -159,13 +157,13 @@ Frontend and backend test images can be built using the `test` target in each Do
 
 The GitHub Actions workflow automatically builds and runs both test images. Backend integration tests run against a temporary MongoDB service, with the JWT secret supplied securely through GitHub repository secrets.
 
-### CI/CD and Container Registries
+### CI and Container Registry
 
 The workflow in [`.github/workflows/container-ci.yml`](./.github/workflows/container-ci.yml) automatically tests Voyager's container images and retains test reports and a copy of the workflow file as downloadable artifacts.
 
-After successful tests for a push to `main` or a manual run on `main`, production images are built and published to the GitHub Container Registry (GHCR) and Google Artifact Registry. The images are then deployed to Google Cloud Run, followed by automated Bruno API smoke tests.
+After successful tests for a push to `main` or a manual run on `main`, production images are built and published to the GitHub Container Registry (GHCR).
 
-See the [CI/CD Pipeline](./docs/cicd.md) for workflow triggers, testing, image tags, Google Cloud deployment, and revision management.
+See the [CI and Container Image Publishing](./docs/cicd.md) documentation for workflow triggers, testing, image publishing, and versioning.
 
 ## Local Testing
 
@@ -291,7 +289,7 @@ To test a deployed API, override the base URL:
 bru run smoke --env local --env-var baseUrl=https://your-api-url
 ```
 
-This allows the smoke tests to be reused for automated post-deployment verification within the CI/CD pipeline.
+This allows the same smoke tests to be run against local and deployed instances of the Voyager API.
 
 **Note:** Run the `smoke` folder specifically to avoid executing the existing manual API requests, some of which require authentication.
 
@@ -302,4 +300,5 @@ More detailed project documentation is available below:
 - [Backend README](./backend/README.md)
 - [Frontend README](./frontend/README.md)
 - [Containerisation Architecture](./docs/containerisation.md)
-- [CI/CD Pipeline](./docs/cicd.md)
+- [CI and Container Image Publishing](./docs/cicd.md)
+- [Historical Google Cloud Deployment](./docs/archive/gcp-deployment.md)
